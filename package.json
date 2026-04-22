@@ -7,10 +7,10 @@
   "scripts": {
     "start": "cd react && npx vite build && cd .. && npm run start:electron",
     "dev:react": "cd react && npm run dev",
-    "dev:electron": "cross-env NODE_ENV=development npx electron electron/main.js",
+    "dev:electron": "cross-env NODE_ENV=development ELECTRON_RUN_AS_NODE= npx electron electron/main.js",
     "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
     "start:frontend": "cd frontend && npm run dev",
-    "start:electron": "npx electron electron/main.js",
+    "start:electron": "cross-env ELECTRON_RUN_AS_NODE= npx electron electron/main.js",
     "build:electron": "electron-builder",
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac",
