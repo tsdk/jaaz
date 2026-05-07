@@ -1,3 +1,7 @@
+/**
+ * TypeScript：window.electronAPI 的形状（运行时由 electron/preload.js 注入）
+ * 修改 preload 暴露的方法时，请同步更新此处与组件中的调用。
+ */
 interface ElectronAPI {
   publishPost: (data: {
     channel: string

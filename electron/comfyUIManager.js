@@ -1,4 +1,10 @@
-// comfyUIManager.js - ComfyUI进程管理器
+/**
+ * ComfyUI 本地安装目录与子进程管理
+ *
+ * 【被谁调用】ipcHandlers.js 中 start|stop|get-comfyui-process、check 等 channel
+ * 【与 install 区别】安装/卸载逻辑在 comfyUIInstaller.js（fork）；本文件负责「装好之后」启动进程、PID、退出清理
+ * 【Worker】环境变量 IS_WORKER_PROCESS 时不加载 Electron app，避免在非主进程误用
+ */
 const path = require('path')
 const fs = require('fs')
 const { spawn } = require('child_process')

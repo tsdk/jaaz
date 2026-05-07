@@ -1,16 +1,26 @@
+/**
+ * Vite 前端构建配置（目录：react/）
+ *
+ * 【开发】npm run dev → 默认端口 server.port（需与 electron/main.js 开发环境 loadURL 一致）
+ * 【代理】开发模式下把 /api、/ws 转到本机 Python（默认 127.0.0.1:57988，见 PORT）
+ * 【library】mode=lib 时打出 npm 库包 @jaaz/agent-ui（rollup external 列出 peer 依赖）
+ *
+ * @see https://vite.dev/config/
+ */
 import tailwindcss from '@tailwindcss/vite'
 import { TanStackRouterVite } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { defineConfig, UserConfig } from 'vite'
 
+/** 与 Python 服务端默认端口对齐（server/main.py 默认值）；开发代理目标 */
 const PORT = 57988
 
-// https://vite.dev/config/
 export default defineConfig(({ mode }) => {
+  /** 是否为组件库构建（vite build --mode lib） */
   const isLibMode = mode === 'lib'
 
-  // Base configuration that applies to all environments
+  // 通用选项：别名 @ → src；插件含路由代码生成、React、Tailwind v4
   const config: UserConfig = {
     plugins: [
       !isLibMode &&
@@ -33,7 +43,7 @@ export default defineConfig(({ mode }) => {
     },
   }
 
-  // Library build configuration
+  // --- library 模式：产出 ES 格式 UMD 名 @jaaz/agent-ui， peers 不打进包 ---
   if (isLibMode) {
     config.build = {
       lib: {
@@ -80,7 +90,7 @@ export default defineConfig(({ mode }) => {
     }
   }
 
-  // Configure server based on environment
+  // --- 本地开发：把前端请求转到 Python（REST + WebSocket） ---
   if (mode === 'development') {
     config.server = config.server || {}
     config.server.proxy = {

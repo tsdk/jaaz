@@ -1,4 +1,16 @@
-// ipcHandlers.js
+/**
+ * 主进程 IPC 业务集中地（与 preload.js / main.js 中 ipcMain.handle 对应）
+ *
+ * 【上半部分】导出对象：键名为 IPC channel，值为 (event, ...args) => Promise
+ *   - open-browser-url：系统默认浏览器打开 URL
+ *   - publishPost + Playwright：自动化登录/上传（小红书、B站、YouTube 等网页）
+ *   - install-comfyui / uninstall-* / cancel-* / check-* / start|stop|get-status：ComfyUI 安装与进程管理
+ *     安装逻辑在 comfyUIInstaller.js（fork 子进程），进度通过 executeJavaScript 派发 CustomEvent 到页面
+ *
+ * 【下半部分】publishXiaohongshu 等辅助函数：仅在本文件内使用，不直接暴露给渲染进程
+ *
+ * 【依赖】playwright（驱动 Chromium）、electron app/shell/BrowserWindow
+ */
 const { chromium, BrowserContext } = require('playwright')
 const path = require('path')
 const { app, BrowserWindow, shell } = require('electron')

@@ -1,3 +1,12 @@
+/**
+ * 应用根组件：全局 Provider + 路由器 + 常驻弹窗（设置/登录/更新）
+ *
+ * 【路由】TanStack Router，路由树来自 route-tree.gen.ts（由 vite 插件根据 src/routes 生成）
+ * 【数据】TanStack Query + IndexedDB 持久化（离线仍可读缓存）
+ * 【主题】ThemeProvider + useTheme（与 vite-ui-theme 存储键一致）
+ * 【桌面】若在 Electron 且已安装 ComfyUI，挂载后尝试自动拉起 ComfyUI 进程（见下方 useEffect）
+ */
+
 // import InstallComfyUIDialog from '@/components/comfyui/InstallComfyUIDialog'
 import UpdateNotificationDialog from '@/components/common/UpdateNotificationDialog'
 import SettingsDialog from '@/components/settings/dialog'
@@ -18,6 +27,7 @@ import { routeTree } from './route-tree.gen'
 import '@/assets/style/App.css'
 import '@/i18n'
 
+/** 路由实例：子路由组件内可通过 @tanstack/react-router 钩子访问 */
 const router = createRouter({ routeTree })
 
 declare module '@tanstack/react-router' {
@@ -26,7 +36,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
-// 创建 IndexedDB 连接
+/** React Query 持久化：IndexedDB 库 react-query-db / objectStore cache */
 const getDB = () =>
   openDB('react-query-db', 1, {
     upgrade(db) {
@@ -36,7 +46,6 @@ const getDB = () =>
     },
   })
 
-// 创建 IndexedDB 持久化器
 const persister = createAsyncStoragePersister({
   storage: {
     getItem: async (key: string) => {
@@ -55,6 +64,7 @@ const persister = createAsyncStoragePersister({
   key: 'react-query-cache',
 })
 
+/** 全局 QueryClient：列表类数据默认 5min stale、10min 垃圾回收 */
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -67,7 +77,7 @@ const queryClient = new QueryClient({
 function App() {
   const { theme } = useTheme()
 
-  // Auto-start ComfyUI on app startup
+  /** Electron 且本机已安装 ComfyUI 时尝试自动启动进程（IPC → ipcHandlers → comfyUIManager） */
   useEffect(() => {
     const autoStartComfyUI = async () => {
       try {

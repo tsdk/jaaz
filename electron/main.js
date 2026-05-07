@@ -1,5 +1,23 @@
-// electron/main.js
-// npx electron electron/main.js
+/**
+ * ============================================================================
+ * Jaaz 桌面端 — Electron 主进程入口（Main Process）
+ *
+ * 【文件位置】仓库根目录 electron/main.js
+ * 【如何启动】package.json → scripts → dev:electron / start:electron（见根目录 npm 脚本）
+ *
+ * 【主要职责】
+ * 1. 创建 BrowserWindow，加载前端：开发环境连 Vite（localhost:5174）；生产环境连本机 Python 提供的静态页。
+ * 2. 子进程启动 Python FastAPI（server/main.py），为画布、聊天、配置等提供 HTTP/WebSocket 服务。
+ * 3. 集成 electron-updater 自动更新、系统代理（settingsService）、单实例锁、IPC（选图/选视频等）。
+ * 4. 退出时结束 Python 子进程并清理 session 缓存。
+ *
+ * 【相关文件】
+ * - preload.js       预加载脚本，安全地向页面注入 window.electronAPI
+ * - ipcHandlers.js   注册在此文件末尾批量挂载的 IPC 业务（外链、ComfyUI 等）
+ * - settingsService.js 读写 settings.json，并把代理应用到 Electron session
+ * - ../server/main.py Python 服务端入口
+ * ============================================================================
+ */
 
 const fs = require('fs')
 const path = require('path')
@@ -7,6 +25,7 @@ const os = require('os')
 // to import a ts module, we need to import like below
 // const gemini = require('./dist/gemin_service')
 const logPath = path.join(os.homedir(), 'jaaz-log.txt')
+// --- 日志：主进程 stdout/stderr 重定向到用户目录 jaaz-log.txt，便于排查启动与 Python 输出 ---
 // Check if the log file exists and delete it
 if (fs.existsSync(logPath)) {
   fs.unlinkSync(logPath)
@@ -32,6 +51,7 @@ console.error = (...args) => {
 // Initial log entry
 console.log('🟢 Jaaz Electron app starting...')
 
+// --- Electron 核心 API、子进程 spawn、自动更新 ---
 const { app, BrowserWindow, ipcMain, dialog, session } = require('electron')
 const { spawn } = require('child_process')
 
@@ -39,9 +59,10 @@ const { autoUpdater } = require('electron-updater')
 
 const net = require('net')
 
-// Initialize settings service
+// 设置与代理：读写 settings.json（开发环境指向 server/user_data，生产为 userData）
 const settingsService = require('./settingsService')
 
+/** 从 startPort 起在 127.0.0.1 上探测可用 TCP 端口，供 Python 服务绑定 */
 function findAvailablePort(startPort, maxAttempts = 100) {
   return new Promise((resolve, reject) => {
     let attempts = 0
@@ -81,10 +102,9 @@ function findAvailablePort(startPort, maxAttempts = 100) {
 let mainWindow
 let pyProc = null
 let pyPort = null
-let childWindows = [] // Track all child windows
+let childWindows = [] // 外链打开时创建的子窗口，主窗口关闭时一并关闭
 
-// check for updates after the app is ready
-// Auto-updater event handlers
+// --- electron-updater：检查/下载/安装更新；下载完成后通过 webContents 通知渲染进程 ---
 autoUpdater.on('checking-for-update', () => {
   console.log('Checking for update...')
 })
@@ -121,6 +141,7 @@ autoUpdater.on('update-downloaded', (info) => {
   }
 })
 
+/** 创建主窗口：开发模式加载 Vite；生产模式加载 Python 静态站点（端口 pyPort） */
 const createWindow = (pyPort) => {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -149,8 +170,7 @@ const createWindow = (pyPort) => {
     mainWindow = null
   })
 
-  // Handle all navigation requests (intercept all link clicks)
-  // 主要用于处理视频链接导致的页面跳转
+  // 拦截顶栏导航：避免主窗口跳走；外部 URL 放到独立子窗口（如视频预览）
   mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
     console.log('Navigation requested:', navigationUrl)
     event.preventDefault()
@@ -184,7 +204,7 @@ const createWindow = (pyPort) => {
     })
   })
 
-  // In development, use Vite dev server
+  // 开发：连 Vite（端口与 react/vite.config.ts 中 server.port 一致）；生产：连本地 Python 托管的前端构建产物
   if (process.env.NODE_ENV === 'development') {
     mainWindow.loadURL('http://localhost:5174', {
       extraHeaders: 'pragma: no-cache\n',
@@ -198,15 +218,19 @@ const createWindow = (pyPort) => {
   }
 }
 
-// 获取 app.asar 内部的根路径
+// 打包后应用根路径（如需读 asar 内资源可用）
 const appRoot = app.getAppPath()
 
+/**
+ * 启动 Python FastAPI + Socket.IO 进程（server/main.py 或打包后的 main 可执行文件）
+ * 环境变量：DEFAULT_PORT、UI_DIST_DIR（生产静态资源）、USER_DATA_DIR、BASE_API_URL、代理相关等
+ */
 const startPythonApi = async () => {
   // Find an available port
   pyPort = await findAvailablePort(57988)
   console.log('available pyPort:', pyPort)
 
-  // 在某些开发情况，我们希望 python server 独立运行，那么就不通过 electron 启动
+  // 开发：若该端口已有服务在跑则复用，避免与「单独终端里已启动的 python」冲突
   if (process.env.NODE_ENV === 'development') {
     try {
       const response = await fetch(`http://127.0.0.1:${pyPort}`)
@@ -302,7 +326,7 @@ const startPythonApi = async () => {
   return pyPort
 }
 
-// Add these handlers before app.whenReady()
+// --- IPC：文件选择对话框，供 preload 暴露给渲染进程 ---
 ipcMain.handle('pick-image', async () => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],
@@ -342,13 +366,14 @@ ipcMain.handle('restart-and-install', () => {
   autoUpdater.quitAndInstall()
 })
 
+// 其余 IPC 集中在 ipcHandlers.js（外链、ComfyUI、发帖 Playwright 等）
 const ipcHandlers = require('./ipcHandlers')
 
 for (const [channel, handler] of Object.entries(ipcHandlers)) {
   ipcMain.handle(channel, handler)
 }
 
-// Make this app a single instance app
+// --- 单实例：第二个实例启动时退出，并唤醒已存在窗口 ---
 const gotTheLock = app.requestSingleInstanceLock()
 
 if (!gotTheLock) {
@@ -365,7 +390,7 @@ if (!gotTheLock) {
   })
 
   app.whenReady().then(async () => {
-    // Initialize proxy settings for Electron sessions
+    // 将 settings 中的代理应用到 Electron 网络会话（Chromium）
     try {
       await settingsService.applyProxySettings()
       console.log('Proxy settings applied for Electron sessions')
@@ -373,7 +398,7 @@ if (!gotTheLock) {
       console.error('Failed to apply proxy settings for Electron sessions:', error)
     }
 
-    // Check for updates in production every time app starts
+    // 仅打包生产环境启动后延迟检查更新
     if (process.env.NODE_ENV !== 'development' && app.isPackaged) {
       // Wait a bit for the app to fully load before checking updates
       setTimeout(() => {
@@ -381,9 +406,9 @@ if (!gotTheLock) {
       }, 3000)
     }
 
-    // Start Python API in both development and production
     const pyPort = await startPythonApi()
 
+    // 轮询等待 Python HTTP 就绪后再打开窗口，避免白屏
     while (true) {
       await new Promise((resolve) => setTimeout(resolve, 1000))
       // wait for the server to start
@@ -404,7 +429,7 @@ if (!gotTheLock) {
   })
 }
 
-// Quit the app and clean up the Python process
+// 退出：清缓存、终止 Python 子进程
 app.on('will-quit', async (event) => {
   event.preventDefault()
 

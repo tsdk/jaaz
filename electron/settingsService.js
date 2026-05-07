@@ -1,12 +1,18 @@
+/**
+ * 应用设置与系统代理（供 electron/main.js 在启动时调用）
+ *
+ * 【配置文件】
+ * - 开发：server/user_data/settings.json（与 Python 后端共用目录，便于两端读同一配置）
+ * - 生产打包：用户目录 userData/settings.json
+ *
+ * 【能力】读取 JSON、解析代理模式、合并系统代理（os-proxy-config）、应用到 Electron session
+ */
 const fs = require('fs')
 const path = require('path')
 const { app, session } = require('electron')
 const osProxyConfig = require('os-proxy-config')
 
-/**
- * Settings Service for Electron App
- * 处理应用设置的读取和代理配置
- */
+/** 设置文件路径解析、缓存与 session 代理应用 */
 class SettingsService {
   constructor() {
     this.settingsPath = null
