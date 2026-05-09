@@ -24,7 +24,7 @@ const path = require('path')
 const os = require('os')
 // to import a ts module, we need to import like below
 // const gemini = require('./dist/gemin_service')
-const logPath = path.join(os.homedir(), 'jaaz-log.txt')
+const logPath = path.join(process.cwd(), 'logs', 'jaaz-log.txt')
 // --- 日志：主进程 stdout/stderr 重定向到用户目录 jaaz-log.txt，便于排查启动与 Python 输出 ---
 // Check if the log file exists and delete it
 if (fs.existsSync(logPath)) {
@@ -252,7 +252,7 @@ const startPythonApi = async () => {
   env.PYTHONIOENCODING = 'utf-8'
   env.DEFAULT_PORT = pyPort // 添加端口到环境变量
   if (app.isPackaged) {
-    env.UI_DIST_DIR = path.join(process.resourcesPath, 'react', 'dist')
+    env.UI_DIST_DIR = path.join(process.resourcesPath, 'react', 'dist') // react => vue 
     env.USER_DATA_DIR = app.getPath('userData')
     env.IS_PACKAGED = '1'
   }
@@ -289,7 +289,8 @@ const startPythonApi = async () => {
   console.log('Python executable exists?', fs.existsSync(pythonExecutable))
   console.log('env:', env)
   const scriptPath = path.join(__dirname, '../server/main.py')
-
+  logStream.write(`[${new Date().toISOString()}][PYTHON start] ${pythonExecutable} ${scriptPath} --port ${pyPort}\n`)
+  logStream.write(`[${new Date().toISOString()}][PYTHON env] ${JSON.stringify(env)}\n`)
   // Start the FastAPI process
   pyProc = spawn(
     pythonExecutable,

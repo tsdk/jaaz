@@ -6,9 +6,12 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "cd react && npx vite build && cd .. && npm run start:electron",
+    "start:vue": "cd vue && npx vite build && cd .. && npm run start:electron",
+    "dev:vue": "cd vue && npm run dev",
     "dev:react": "cd react && npm run dev",
     "dev:electron": "cross-env NODE_ENV=development ELECTRON_RUN_AS_NODE= npx electron electron/main.js",
-    "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
+    "dev": "concurrently \"npm run dev:vue\" \"source ./server/.venv/bin/activate && npm run dev:electron\"",
+    "dev:all": "concurrently \"npm run dev:vue\" \"npm run dev:react\" \"source ./server/.venv/bin/activate && npm run dev:electron\"",
     "start:frontend": "cd frontend && npm run dev",
     "start:electron": "cross-env ELECTRON_RUN_AS_NODE= npx electron electron/main.js",
     "build:electron": "electron-builder",
